@@ -1568,6 +1568,22 @@
     }
     .dark-mode .wir-year-h button { color: var(--wir-me-label); }
     .wir-year-pick { display: flex; flex-direction: column; gap: 10px; }
+    .auto-backup { margin-top: 10px; }
+    .auto-backup-btn {
+        flex-shrink: 0; min-height: 44px; padding: 0 16px; border: none; border-radius: 14px;
+        background: var(--bg-button-secondary); color: var(--text-main);
+        font-family: var(--font-stack); font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .auto-backup .is-late { color: var(--danger); font-weight: 600; }
+    .auto-backup-card { width: 100%; max-width: 420px; max-height: 88vh; overflow-y: auto; padding: 26px 24px; margin: 0; }
+    .auto-backup-card h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+    .auto-backup-card p, .auto-backup-card li { font-size: 15px; line-height: 1.5; }
+    .auto-backup-card p { margin: 0 0 14px; }
+    .auto-backup-card ol { padding-left: 22px; margin: 0 0 14px; }
+    .auto-backup-card li { padding: 6px 0 6px 4px; }
+    .auto-backup-card a { color: var(--accent); font-weight: 700; }
+    .dark-mode .auto-backup-card a { color: var(--wir-me-label); }
+    .auto-backup-warn { color: var(--text-secondary); }
     .hour-select {
         flex-shrink: 0; height: 40px; padding: 0 12px; border: none; border-radius: 12px;
         background: var(--bg-input); color: var(--text-main);
@@ -1727,6 +1743,22 @@
         <button id="deleteCancelBtn" class="btn-secondary" style="margin-top:0;flex:1;">Abbrechen</button>
         <button id="deleteConfirmBtn" class="btn-primary" style="flex:1;background:var(--danger);">Alles löschen</button>
       </div>
+    </div>
+  </div>
+
+  <div id="autoBackupModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="autoBackupTitle">
+    <div class="card auto-backup-card">
+      <h2 id="autoBackupTitle">Backup in Google Drive</h2>
+      <p>Jeden Sonntag legt Google eine Sicherung in deinem Drive ab: alle Einträge und Fotos. Das richtest du einmal ein, am einfachsten am Computer.</p>
+      <ol>
+        <li><button type="button" id="autoBackupCopy" class="btn-primary">Skript kopieren</button></li>
+        <li><a href="https://script.google.com/create" target="_blank" rel="noopener">script.google.com</a> öffnen, mit dem Google-Konto für das Backup.</li>
+        <li>Den vorhandenen Text dort löschen, das Skript einfügen und speichern.</li>
+        <li>Oben „einrichten“ auswählen, auf „Ausführen“ tippen und den Zugriff erlauben. Google warnt vor einer nicht überprüften App. Das ist dein eigenes Skript: „Erweitert“, dann weiter.</li>
+      </ol>
+      <p class="auto-backup-warn">Das Skript enthält einen Schlüssel zu deinem Tagebuch. Bitte mit niemandem teilen. Beim erneuten Kopieren wird das alte Skript ungültig.</p>
+      <button type="button" id="autoBackupStop" class="btn-secondary hidden">Automatisches Backup beenden</button>
+      <button type="button" id="autoBackupClose" class="btn-secondary">Schließen</button>
     </div>
   </div>
 
@@ -2005,6 +2037,14 @@
 
       <div class="section-title">Backup</div>
       <button id="wirExportBtn" class="btn-secondary" style="margin-top:0; display:flex; align-items:center; justify-content:center; gap:10px;"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> „Wir zwei“ als Excel sichern</button>
+
+      <div class="setting-toggle-row private-only auto-backup">
+          <div>
+              <div class="st-label">Automatisch in Google Drive</div>
+              <div class="st-desc" id="autoBackupStatus">Status wird geladen …</div>
+          </div>
+          <button type="button" id="autoBackupBtn" class="auto-backup-btn">Einrichten</button>
+      </div>
 
       <div class="section-title private-only">Werkzeuge</div>
       <div class="action-grid private-only" style="position:relative;">
@@ -3170,6 +3210,7 @@
       });
       maybeLockOnOpen();
       refreshReminderToggle();
+      loadAutoBackup().catch(() => {});
     }
 
     // --- PWA LAUNCH PARAMS (Homescreen-Shortcut) ---
@@ -4004,6 +4045,75 @@
       else showToast('Keine Verbindung: Das Backup stammt aus den zuletzt geladenen Daten. Bitte mit Internet wiederholen.', true, 9000);
     }
     $('wirExportBtn').addEventListener('click', exportWirZwei);
+
+    // --- AUTOMATISCHES BACKUP (Google Drive) ---
+    // Die App erzeugt den Schlüssel und das fertige Skript; Google holt die Daten dann jede
+    // Woche selbst über die Edge Function backup-export ab. Quelle: supabase/google-drive-backup.gs
+    const DRIVE_SCRIPT = "// Das Beste des Tages: automatisches Backup nach Google Drive\n//\n// Einrichten: oben \"einrichten\" auswählen und auf \"Ausführen\" tippen. Danach läuft\n// das Backup jeden Sonntag früh von selbst. Es wird nie etwas gelöscht oder überschrieben.\n// Der Schlüssel unten öffnet dein Tagebuch: dieses Skript bitte mit niemandem teilen.\n\nconst ADRESSE = '__URL__';\nconst SCHLUESSEL = '__TOKEN__';\nconst ORDNER = 'Das Beste des Tages Backup';\n\nfunction einrichten() {\n  ScriptApp.getProjectTriggers()\n    .filter(t => t.getHandlerFunction() === 'backup')\n    .forEach(t => ScriptApp.deleteTrigger(t));\n  ScriptApp.newTrigger('backup').timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(5).create();\n  backup();\n}\n\nfunction backup() {\n  const start = Date.now();\n  const ordner = ordnerHolen_(DriveApp.getRootFolder(), ORDNER);\n  const fotoOrdner = ordnerHolen_(ordner, 'Fotos');\n  const datum = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd_HH-mm');\n\n  // 1. Vollständige Daten zum Wiederherstellen und Excel zum Lesen\n  const roh = abrufen_({ action: 'data' }).getContentText('UTF-8');\n  const daten = JSON.parse(roh);\n  ordner.createFile('Tagebuch_' + datum + '.json', roh, 'application/json');\n  ordner.createFile(abrufen_({ action: 'xlsx' }).getBlob().setName('Tagebuch_' + datum + '.xlsx'));\n\n  // 2. Nur Fotos holen, die noch nicht in Drive liegen\n  const vorhanden = {};\n  const dateien = fotoOrdner.getFiles();\n  while (dateien.hasNext()) vorhanden[dateien.next().getName()] = true;\n  let offen = 0;\n  daten.photos.forEach(foto => {\n    if (vorhanden[foto.name]) return;\n    if (Date.now() - start > 4 * 60 * 1000) { offen++; return; }  // Google erlaubt 6 Minuten\n    fotoOrdner.createFile(abrufen_({ action: 'photo', path: foto.path }).getBlob().setName(foto.name));\n  });\n  if (offen) throw new Error(offen + ' Fotos fehlen noch. Bitte \"backup\" noch einmal ausführen.');\n\n  // 3. Erst wenn alles in Drive liegt, der App Bescheid geben\n  const anzahl = daten.entries.length + daten.shared_entries.length;\n  abrufen_({ action: 'done', entries: anzahl, photos: daten.photos.length });\n  console.log('Fertig: ' + anzahl + ' Einträge und ' + daten.photos.length + ' Fotos gesichert.');\n}\n\nfunction abrufen_(auftrag) {\n  const antwort = UrlFetchApp.fetch(ADRESSE, {\n    method: 'post', contentType: 'application/json', payload: JSON.stringify(auftrag),\n    headers: { 'x-backup-token': SCHLUESSEL }, muteHttpExceptions: true\n  });\n  const code = antwort.getResponseCode();\n  if (code === 403) throw new Error('Der Schlüssel gilt nicht mehr. Bitte in der App unter Mehr > Backup ein neues Skript kopieren.');\n  if (code !== 200) throw new Error('Backup fehlgeschlagen (' + auftrag.action + ', Code ' + code + ').');\n  return antwort;\n}\n\nfunction ordnerHolen_(eltern, name) {\n  const treffer = eltern.getFoldersByName(name);\n  return treffer.hasNext() ? treffer.next() : eltern.createFolder(name);\n}\n";
+    const AUTO_BACKUP_LATE_DAYS = 9;   // wöchentlich plus zwei Tage Reserve
+    let autoBackup = null;             // { created_at, last_success_at, entries, photos } oder null
+
+    function autoBackupState() {
+        if (!autoBackup) return 'off';
+        const since = Date.now() - new Date(autoBackup.last_success_at || autoBackup.created_at).getTime();
+        if (since > AUTO_BACKUP_LATE_DAYS * 86400000) return 'late';
+        return autoBackup.last_success_at ? 'ok' : 'waiting';
+    }
+    function renderAutoBackup() {
+        const st = autoBackupState(), el = $('autoBackupStatus');
+        const day = ts => new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+        el.classList.toggle('is-late', st === 'late');
+        el.textContent = st === 'off' ? 'Jede Woche eine Kopie aller Einträge und Fotos. Noch nicht eingerichtet.'
+            : st === 'waiting' ? 'Skript kopiert, Google hat sich noch nicht gemeldet.'
+            : st === 'late' ? (autoBackup.last_success_at ? `Läuft nicht mehr. Letztes Backup: ${day(autoBackup.last_success_at)}.` : 'Es kam noch kein Backup an. Bitte neu einrichten.')
+            : `Zuletzt am ${day(autoBackup.last_success_at)}: ${autoBackup.entries} Einträge, ${autoBackup.photos} Fotos.`;
+        $('autoBackupBtn').textContent = st === 'off' ? 'Einrichten' : 'Öffnen';
+        $('autoBackupStop').classList.toggle('hidden', st === 'off');
+        // Läuft das automatische Backup, braucht es den monatlichen Hinweis nicht
+        if (st === 'ok') elements.reminderBox.style.display = 'none';
+        else if (st === 'late') {
+            elements.reminderBox.querySelector('span').textContent = 'Das automatische Backup läuft nicht mehr.';
+            elements.reminderBox.style.display = 'flex';
+        }
+    }
+    async function loadAutoBackup() {
+        if (!currentUser) return;
+        const { data, error } = await db.rpc('backup_status');
+        if (error) { $('autoBackupStatus').textContent = 'Status gerade nicht abrufbar.'; return; }
+        autoBackup = data || null;
+        renderAutoBackup();
+    }
+    async function copyDriveScript() {
+        const make = db.rpc('create_backup_token').then(({ data, error }) => {
+            if (error || !data) throw error || new Error('leer');
+            return DRIVE_SCRIPT.replace('__URL__', SUPABASE_URL + '/functions/v1/backup-export').replace('__TOKEN__', data);
+        });
+        try {
+            // Safari erlaubt Kopieren nur direkt beim Tippen, deshalb das Versprechen auf den Text übergeben
+            if (window.ClipboardItem && navigator.clipboard?.write) {
+                await navigator.clipboard.write([new ClipboardItem({ 'text/plain': make.then(t => new Blob([t], { type: 'text/plain' })) })]);
+            } else await navigator.clipboard.writeText(await make);
+            showToast('Skript kopiert. Jetzt bei Google einfügen.', false, 5000);
+        } catch (e) {
+            showToast('Kopieren hat nicht geklappt. Bitte nochmal versuchen.', true, 5000);
+        }
+        loadAutoBackup().catch(() => {});
+    }
+    $('autoBackupBtn').addEventListener('click', () => $('autoBackupModal').classList.remove('hidden'));
+    $('autoBackupClose').addEventListener('click', () => $('autoBackupModal').classList.add('hidden'));
+    $('autoBackupCopy').addEventListener('click', () => {
+        if (autoBackupState() === 'ok' && !confirm('Das laufende Backup wird damit ungültig, bis du das neue Skript bei Google einfügst. Trotzdem?')) return;
+        copyDriveScript();
+    });
+    $('autoBackupStop').addEventListener('click', async () => {
+        if (!confirm('Automatisches Backup beenden? Die Dateien in Google Drive bleiben erhalten.')) return;
+        const { error } = await db.rpc('revoke_backup_token');
+        if (error) return showToast('Das hat nicht geklappt. Bitte nochmal versuchen.', true);
+        autoBackup = null;
+        renderAutoBackup();
+        $('autoBackupModal').classList.add('hidden');
+        showToast('Automatisches Backup beendet');
+    });
 
     let jszipPromise = null;
     function ensureJsZip() {
@@ -4987,6 +5097,8 @@
         $('wirWelcome').classList.add('hidden');
     });
     function wirReset() {
+        autoBackup = null;
+        $('autoBackupModal').classList.add('hidden');
         wir.partner = null;
         wir.sharedOnly = false;
         wir.entries = new Map();

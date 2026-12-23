@@ -200,6 +200,50 @@ create policy "Remove own likes" on public.entry_likes
 -- diesen Eintrag schon benachrichtigt wurde.
 alter table public.shared_entries add column if not exists notified_at timestamptz;
 
+-- 0g) Automatisches Backup nach Google Drive (angewendet am 23.12.2026)
+-- Edge Function backup-export (supabase/backup-export.ts), Skript google-drive-backup.gs.
+-- Ein Zugangsschlüssel pro Person, gespeichert ist nur seine Prüfsumme.
+create table if not exists public.backup_access (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  token_hash text not null unique,
+  created_at timestamptz not null default now(),
+  last_success_at timestamptz,
+  last_entries integer,
+  last_photos integer
+);
+-- Bewusst ohne Policies: Zugriff nur über die Funktionen unten und die Edge Function
+alter table public.backup_access enable row level security;
+revoke all on public.backup_access from anon, authenticated;
+
+-- Erzeugt einen neuen Schlüssel (ein alter wird ungültig) und gibt ihn genau einmal zurück
+create or replace function public.create_backup_token()
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := (select auth.uid());
+  tok text := encode(extensions.gen_random_bytes(32), 'hex');
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  insert into public.backup_access (user_id, token_hash)
+  values (me, encode(sha256(convert_to(tok, 'UTF8')), 'hex'))
+  on conflict (user_id) do update
+    set token_hash = excluded.token_hash, created_at = now(),
+        last_success_at = null, last_entries = null, last_photos = null;
+  return tok;
+end;
+$$;
+create or replace function public.backup_status()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('created_at', b.created_at, 'last_success_at', b.last_success_at,
+                            'entries', b.last_entries, 'photos', b.last_photos)
+  from public.backup_access b where b.user_id = (select auth.uid());
+$$;
+create or replace function public.revoke_backup_token()
+returns void language sql security definer set search_path = '' as $$
+  delete from public.backup_access where user_id = (select auth.uid());
+$$;
+revoke all on function public.create_backup_token(), public.backup_status(), public.revoke_backup_token() from public, anon;
+grant execute on function public.create_backup_token(), public.backup_status(), public.revoke_backup_token() to authenticated;
+
 -- 1) Foto-Anhänge: Spalte auf der entries-Tabelle
 alter table entries add column if not exists photo_path text;
 

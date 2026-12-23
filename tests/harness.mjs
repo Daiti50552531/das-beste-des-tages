@@ -147,7 +147,15 @@ function browserStub(db) {
       resend: async (a) => { window.__resend = a; return { error: null }; }
     },
     from: q,
-    rpc: async (fn) => ({ data: fn === 'wir_nudge_status' ? (window.__nudgeStatus || { reachable: true, nudged_at: null }) : null, error: null }),
+    rpc: async (fn) => {
+      const answers = {
+        wir_nudge_status: () => window.__nudgeStatus || { reachable: true, nudged_at: null },
+        backup_status: () => window.__backup || JSON.parse(localStorage.getItem('__backup') || 'null'),
+        create_backup_token: () => { window.__backup = { created_at: new Date().toISOString(), last_success_at: null }; return 'ab'.repeat(32); },
+        revoke_backup_token: () => { window.__backup = null; localStorage.removeItem('__backup'); return null; }
+      };
+      return { data: answers[fn] ? answers[fn]() : null, error: null };
+    },
     functions: { invoke: async (name, opts) => {
       window.__invokes.push({ name, body: opts && opts.body });
       const type = opts && opts.body && opts.body.type;
@@ -171,7 +179,7 @@ export async function launch() {
 // Öffnet die App als angemeldete Person `uid` (oder abgemeldet mit null).
 export function makeOpen(browser, url, baseDb) {
   return async function open(uid, { settings = { onboarded: true, design: 2, accent: 'red' }, db = baseDb, query = '', userAgent, welcomeSeen = true, local = {} } = {}) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', userAgent, acceptDownloads: true });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', userAgent, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
