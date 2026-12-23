@@ -352,10 +352,10 @@ async function download(page, action, name) {
   await page.click('#tabbtn-mehr'); await settle(page);
   await check('Automatisches Backup: zuerst „Noch nicht eingerichtet“', async () => (await txt(page, '#autoBackupStatus')).includes('Noch nicht eingerichtet'));
   await page.click('#autoBackupBtn'); await page.click('#autoBackupCopy'); await settle(page, 400);
-  await check('Kopiertes Skript enthält Adresse und Schlüssel, entspricht sonst der Datei im Repo', async () => {
+  await check('Kopiertes Skript enthält Adresse, Schlüssel und eigene Mail, entspricht sonst der Datei im Repo', async () => {
     const got = await ev(page, () => navigator.clipboard.readText());
     const src = fs.readFileSync(path.join(ROOT, 'supabase/google-drive-backup.gs'), 'utf8');
-    return got === src.replace('__URL__', 'https://gaosbiyccwawuzfjagvm.supabase.co/functions/v1/backup-export').replace('__TOKEN__', 'ab'.repeat(32));
+    return got === src.replace('__URL__', 'https://gaosbiyccwawuzfjagvm.supabase.co/functions/v1/backup-export').replace('__TOKEN__', 'ab'.repeat(32)).replace('__EMAIL__', 'u1@example.org');
   });
   await page.click('#autoBackupClose');
   await check('Danach: wartet auf Google', async () => (await txt(page, '#autoBackupStatus')).includes('noch nicht gemeldet'));
@@ -363,11 +363,11 @@ async function download(page, action, name) {
 }
 {
   const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
-  const a = await open('u1', { local: { __backup: JSON.stringify({ created_at: ago(30), last_success_at: ago(3), entries: 1084, photos: 18 }) } });
+  const a = await open('u1', { local: { __backup: JSON.stringify({ created_at: ago(30), last_success_at: ago(14), entries: 1084, photos: 18 }) } });
   await check('Laufendes Backup: Datum und Zahlen, kein monatlicher Hinweis', async () =>
     (await a.page.locator('#autoBackupStatus').textContent()).includes('1084 Einträge, 18 Fotos') && !(await vis(a.page, '#reminderBox')));
   await done(a, 'backup-ok');
-  const b = await open('u1', { local: { __backup: JSON.stringify({ created_at: ago(30), last_success_at: ago(12), entries: 1, photos: 0 }) } });
+  const b = await open('u1', { local: { __backup: JSON.stringify({ created_at: ago(30), last_success_at: ago(17), entries: 1, photos: 0 }) } });
   await check('Ausgebliebenes Backup wird auf der Startseite gemeldet', async () =>
     (await txt(b.page, '#reminderBox')).includes('läuft nicht mehr') && (await b.page.locator('#autoBackupStatus.is-late').count()) === 1);
   await done(b, 'backup-spaet');
@@ -382,29 +382,35 @@ async function download(page, action, name) {
   const folder = (name) => ({ name, files: [], subs: [],
     getFoldersByName(n) { const f = this.subs.filter(x => x.name === n); return { hasNext: () => f.length > 0, next: () => f.shift() }; },
     createFolder(n) { const f = folder(n); this.subs.push(f); return f; },
+    getUrl: () => 'https://drive.example/ordner',
     getFiles() { const l = [...this.files]; return { hasNext: () => l.length > 0, next: () => { const n = l.shift(); return { getName: () => n }; } }; },
     createFile(a) { this.files.push(typeof a === 'string' ? a : a.name); } });
-  const root = folder('root'); let calls = [], triggers = [], failPhoto = false;
+  const root = folder('root'); let weeks = 0; const mails = []; let calls = [], triggers = [], failPhoto = false;
   const photos = [{ path: 'u/1.jpg', name: '2026-01-01_1.jpg' }, { path: 'u/2.jpg', name: '2026-02-02_2.jpg' }];
   const env = {
     DriveApp: { getRootFolder: () => root },
     Utilities: { formatDate: () => '2026-12-27_05-00' },
     ScriptApp: { WeekDay: { SUNDAY: 'SO' }, getProjectTriggers: () => [...triggers], deleteTrigger: (t) => { triggers = triggers.filter(x => x !== t); },
-      newTrigger: (fn) => { const b = { timeBased: () => b, everyWeeks: () => b, onWeekDay: () => b, atHour: () => b, create: () => { triggers.push({ getHandlerFunction: () => fn }); } }; return b; } },
+      newTrigger: (fn) => { const b = { timeBased: () => b, everyWeeks: (n) => { weeks = n; return b; }, onWeekDay: () => b, atHour: () => b, create: () => { triggers.push({ getHandlerFunction: () => fn }); } }; return b; } },
     UrlFetchApp: { fetch: (u, o) => { const a = JSON.parse(o.payload); calls.push(a);
       const code = failPhoto && a.action === 'photo' ? 502 : 200;
       return { getResponseCode: () => code, getContentText: () => JSON.stringify({ entries: [1, 2], shared_entries: [3], photos }), getBlob: () => ({ setName: (n) => ({ name: n }) }) }; } },
+    MailApp: { sendEmail: (m) => mails.push(m) },
     console: { log() {} }
   };
   const { einrichten, backup } = new Function(...Object.keys(env), src + '\nreturn { einrichten, backup };')(...Object.values(env));
   failPhoto = true; let threw = false;
   try { einrichten(); } catch (e) { threw = true; }
-  await check('Google-Skript: scheitert ein Foto, meldet es keinen Erfolg', () => threw && !calls.some(c => c.action === 'done'));
+  await check('Google-Skript: scheitert ein Foto, meldet es keinen Erfolg', () => threw && !calls.some(c => c.action === 'done') && mails.length === 0);
   failPhoto = false; calls = []; einrichten();
   const dir = root.subs[0], fotos = dir.subs[0];
-  await check('Google-Skript: Excel, Daten und alle Fotos in einem Ordner, genau ein Wochenplan', () =>
+  await check('Google-Skript: Excel, Daten und alle Fotos in einem Ordner, genau ein Plan alle zwei Wochen', () =>
+    weeks === 2 &&
     root.subs.length === 1 && triggers.length === 1 && fotos.files.length === 2 && dir.files.includes('Tagebuch_2026-12-27_05-00.xlsx') &&
     calls.at(-1).action === 'done' && calls.at(-1).entries === 3 && calls.at(-1).photos === 2);
+  await check('Google-Skript: genau eine Mail mit der Excel-Datei, Zahlen und Ordner-Link', () =>
+    mails.length === 1 && mails[0].attachments.length === 1 && mails[0].attachments[0].name === 'Tagebuch_2026-12-27_05-00.xlsx' &&
+    mails[0].body.includes('2 Einträge im Tagebuch') && mails[0].body.includes('drive.example'));
   calls = []; photos.push({ path: 'u/3.jpg', name: '2026-03-03_3.jpg' }); backup();
   await check('Google-Skript: beim nächsten Mal nur das neue Foto', () => calls.filter(c => c.action === 'photo').length === 1 && fotos.files.length === 3);
 }

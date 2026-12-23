@@ -140,7 +140,7 @@ function browserStub(db) {
   const ok = async () => ({ data: null, error: null });
   window.supabase = { createClient: (url, key) => { window.__clientKey = key; return {
     auth: {
-      getSession: async () => ({ data: { session: uid() ? { user: { id: uid() }, access_token: 't' } : null } }),
+      getSession: async () => ({ data: { session: uid() ? { user: { id: uid(), email: uid() + '@example.org' }, access_token: 't' } : null } }),
       onAuthStateChange() {}, signOut: ok, resetPasswordForEmail: ok, updateUser: ok,
       signInWithPassword: async (a) => { window.__signin = a; return window.__signinResult || { data: {}, error: null }; },
       signUp: async (a) => { window.__signup = a; return { data: { user: { identities: [{}] }, session: null }, error: null }; },

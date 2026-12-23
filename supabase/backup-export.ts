@@ -1,6 +1,6 @@
 // Supabase Edge Function: backup-export (live seit 23.12.2026, verify_jwt = false)
 //
-// Liefert dem Google-Skript (supabase/google-drive-backup.gs) alles für das wöchentliche
+// Liefert dem Google-Skript (supabase/google-drive-backup.gs) alles für das regelmäßige
 // Backup nach Google Drive. Zugang nur mit dem Schlüssel, den die App unter
 // Mehr > Backup erzeugt (Header x-backup-token, gespeichert ist nur seine Prüfsumme).
 //

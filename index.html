@@ -1748,8 +1748,8 @@
 
   <div id="autoBackupModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="autoBackupTitle">
     <div class="card auto-backup-card">
-      <h2 id="autoBackupTitle">Backup in Google Drive</h2>
-      <p>Jeden Sonntag legt Google eine Sicherung in deinem Drive ab: alle Einträge und Fotos. Das richtest du einmal ein, am einfachsten am Computer.</p>
+      <h2 id="autoBackupTitle">Automatisches Backup</h2>
+      <p>Alle zwei Wochen sichert Google sonntags alle Einträge und Fotos in deinem Drive und schickt dir die Excel-Datei an <strong id="autoBackupMail"></strong>. Das richtest du einmal ein, am einfachsten am Computer.</p>
       <ol>
         <li><button type="button" id="autoBackupCopy" class="btn-primary">Skript kopieren</button></li>
         <li><a href="https://script.google.com/create" target="_blank" rel="noopener">script.google.com</a> öffnen, mit dem Google-Konto für das Backup.</li>
@@ -2040,7 +2040,7 @@
 
       <div class="setting-toggle-row private-only auto-backup">
           <div>
-              <div class="st-label">Automatisch in Google Drive</div>
+              <div class="st-label">Automatisches Backup</div>
               <div class="st-desc" id="autoBackupStatus">Status wird geladen …</div>
           </div>
           <button type="button" id="autoBackupBtn" class="auto-backup-btn">Einrichten</button>
@@ -4047,12 +4047,14 @@
     $('wirExportBtn').addEventListener('click', exportWirZwei);
 
     // --- AUTOMATISCHES BACKUP (Google Drive) ---
-    // Die App erzeugt den Schlüssel und das fertige Skript; Google holt die Daten dann jede
-    // Woche selbst über die Edge Function backup-export ab. Quelle: supabase/google-drive-backup.gs
-    const DRIVE_SCRIPT = "// Das Beste des Tages: automatisches Backup nach Google Drive\n//\n// Einrichten: oben \"einrichten\" auswählen und auf \"Ausführen\" tippen. Danach läuft\n// das Backup jeden Sonntag früh von selbst. Es wird nie etwas gelöscht oder überschrieben.\n// Der Schlüssel unten öffnet dein Tagebuch: dieses Skript bitte mit niemandem teilen.\n\nconst ADRESSE = '__URL__';\nconst SCHLUESSEL = '__TOKEN__';\nconst ORDNER = 'Das Beste des Tages Backup';\n\nfunction einrichten() {\n  ScriptApp.getProjectTriggers()\n    .filter(t => t.getHandlerFunction() === 'backup')\n    .forEach(t => ScriptApp.deleteTrigger(t));\n  ScriptApp.newTrigger('backup').timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(5).create();\n  backup();\n}\n\nfunction backup() {\n  const start = Date.now();\n  const ordner = ordnerHolen_(DriveApp.getRootFolder(), ORDNER);\n  const fotoOrdner = ordnerHolen_(ordner, 'Fotos');\n  const datum = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd_HH-mm');\n\n  // 1. Vollständige Daten zum Wiederherstellen und Excel zum Lesen\n  const roh = abrufen_({ action: 'data' }).getContentText('UTF-8');\n  const daten = JSON.parse(roh);\n  ordner.createFile('Tagebuch_' + datum + '.json', roh, 'application/json');\n  ordner.createFile(abrufen_({ action: 'xlsx' }).getBlob().setName('Tagebuch_' + datum + '.xlsx'));\n\n  // 2. Nur Fotos holen, die noch nicht in Drive liegen\n  const vorhanden = {};\n  const dateien = fotoOrdner.getFiles();\n  while (dateien.hasNext()) vorhanden[dateien.next().getName()] = true;\n  let offen = 0;\n  daten.photos.forEach(foto => {\n    if (vorhanden[foto.name]) return;\n    if (Date.now() - start > 4 * 60 * 1000) { offen++; return; }  // Google erlaubt 6 Minuten\n    fotoOrdner.createFile(abrufen_({ action: 'photo', path: foto.path }).getBlob().setName(foto.name));\n  });\n  if (offen) throw new Error(offen + ' Fotos fehlen noch. Bitte \"backup\" noch einmal ausführen.');\n\n  // 3. Erst wenn alles in Drive liegt, der App Bescheid geben\n  const anzahl = daten.entries.length + daten.shared_entries.length;\n  abrufen_({ action: 'done', entries: anzahl, photos: daten.photos.length });\n  console.log('Fertig: ' + anzahl + ' Einträge und ' + daten.photos.length + ' Fotos gesichert.');\n}\n\nfunction abrufen_(auftrag) {\n  const antwort = UrlFetchApp.fetch(ADRESSE, {\n    method: 'post', contentType: 'application/json', payload: JSON.stringify(auftrag),\n    headers: { 'x-backup-token': SCHLUESSEL }, muteHttpExceptions: true\n  });\n  const code = antwort.getResponseCode();\n  if (code === 403) throw new Error('Der Schlüssel gilt nicht mehr. Bitte in der App unter Mehr > Backup ein neues Skript kopieren.');\n  if (code !== 200) throw new Error('Backup fehlgeschlagen (' + auftrag.action + ', Code ' + code + ').');\n  return antwort;\n}\n\nfunction ordnerHolen_(eltern, name) {\n  const treffer = eltern.getFoldersByName(name);\n  return treffer.hasNext() ? treffer.next() : eltern.createFolder(name);\n}\n";
-    const AUTO_BACKUP_LATE_DAYS = 9;   // wöchentlich plus zwei Tage Reserve
+    // Die App erzeugt den Schlüssel und das fertige Skript; Google holt die Daten dann alle
+    // zwei Wochen selbst über die Edge Function backup-export ab. Quelle: supabase/google-drive-backup.gs
+    const DRIVE_SCRIPT = "// Das Beste des Tages: automatisches Backup nach Google Drive und per Mail\n//\n// Einrichten: oben \"einrichten\" auswählen und auf \"Ausführen\" tippen. Danach läuft\n// das Backup alle zwei Wochen am Sonntag früh von selbst: Daten, Excel und Fotos in\n// Google Drive, die Excel-Datei zusätzlich per Mail. Es wird nie etwas gelöscht.\n// Der Schlüssel unten öffnet dein Tagebuch: dieses Skript bitte mit niemandem teilen.\n\nconst ADRESSE = '__URL__';\nconst SCHLUESSEL = '__TOKEN__';\nconst MAIL_AN = '__EMAIL__';\nconst ORDNER = 'Das Beste des Tages Backup';\n\nfunction einrichten() {\n  ScriptApp.getProjectTriggers()\n    .filter(t => t.getHandlerFunction() === 'backup')\n    .forEach(t => ScriptApp.deleteTrigger(t));\n  ScriptApp.newTrigger('backup').timeBased().everyWeeks(2).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(5).create();\n  backup();\n}\n\nfunction backup() {\n  const start = Date.now();\n  const ordner = ordnerHolen_(DriveApp.getRootFolder(), ORDNER);\n  const fotoOrdner = ordnerHolen_(ordner, 'Fotos');\n  const datum = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd_HH-mm');\n\n  // 1. Vollständige Daten zum Wiederherstellen und Excel zum Lesen\n  const roh = abrufen_({ action: 'data' }).getContentText('UTF-8');\n  const daten = JSON.parse(roh);\n  ordner.createFile('Tagebuch_' + datum + '.json', roh, 'application/json');\n  const excel = abrufen_({ action: 'xlsx' }).getBlob().setName('Tagebuch_' + datum + '.xlsx');\n  ordner.createFile(excel);\n\n  // 2. Nur Fotos holen, die noch nicht in Drive liegen\n  const vorhanden = {};\n  const dateien = fotoOrdner.getFiles();\n  while (dateien.hasNext()) vorhanden[dateien.next().getName()] = true;\n  let offen = 0;\n  daten.photos.forEach(foto => {\n    if (vorhanden[foto.name]) return;\n    if (Date.now() - start > 4 * 60 * 1000) { offen++; return; }  // Google erlaubt 6 Minuten\n    fotoOrdner.createFile(abrufen_({ action: 'photo', path: foto.path }).getBlob().setName(foto.name));\n  });\n  if (offen) throw new Error(offen + ' Fotos fehlen noch. Bitte \"backup\" noch einmal ausführen.');\n\n  // 3. Erst wenn alles in Drive liegt, der App Bescheid geben\n  const anzahl = daten.entries.length + daten.shared_entries.length;\n  abrufen_({ action: 'done', entries: anzahl, photos: daten.photos.length });\n\n  // 4. Excel-Datei als zweite, unabhängige Kopie per Mail\n  if (MAIL_AN) {\n    MailApp.sendEmail({\n      to: MAIL_AN, name: 'Das Beste des Tages',\n      subject: 'Backup vom ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy'),\n      body: 'Im Anhang liegt dein Tagebuch als Excel-Datei.\\n\\n'\n        + daten.entries.length + ' Einträge im Tagebuch\\n' + daten.shared_entries.length + ' Einträge bei \"Wir zwei\"\\n\\n'\n        + 'Die Fotos liegen in Google Drive im Ordner \"' + ORDNER + '\":\\n' + ordner.getUrl()\n        + '\\n\\nDie nächste Sicherung kommt in zwei Wochen.',\n      attachments: [excel]\n    });\n  }\n  console.log('Fertig: ' + anzahl + ' Einträge und ' + daten.photos.length + ' Fotos gesichert.');\n}\n\nfunction abrufen_(auftrag) {\n  const antwort = UrlFetchApp.fetch(ADRESSE, {\n    method: 'post', contentType: 'application/json', payload: JSON.stringify(auftrag),\n    headers: { 'x-backup-token': SCHLUESSEL }, muteHttpExceptions: true\n  });\n  const code = antwort.getResponseCode();\n  if (code === 403) throw new Error('Der Schlüssel gilt nicht mehr. Bitte in der App unter Mehr > Backup ein neues Skript kopieren.');\n  if (code !== 200) throw new Error('Backup fehlgeschlagen (' + auftrag.action + ', Code ' + code + ').');\n  return antwort;\n}\n\nfunction ordnerHolen_(eltern, name) {\n  const treffer = eltern.getFoldersByName(name);\n  return treffer.hasNext() ? treffer.next() : eltern.createFolder(name);\n}\n";
+    const AUTO_BACKUP_LATE_DAYS = 16;  // alle zwei Wochen plus zwei Tage Reserve
     let autoBackup = null;             // { created_at, last_success_at, entries, photos } oder null
 
+    // Adresse des Kontos; steht so nur im kopierten Skript, nicht im Code der App
+    const autoBackupMail = () => (currentUser?.email || '').replace(/['\\\s]/g, '');
     function autoBackupState() {
         if (!autoBackup) return 'off';
         const since = Date.now() - new Date(autoBackup.last_success_at || autoBackup.created_at).getTime();
@@ -4063,7 +4065,7 @@
         const st = autoBackupState(), el = $('autoBackupStatus');
         const day = ts => new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
         el.classList.toggle('is-late', st === 'late');
-        el.textContent = st === 'off' ? 'Jede Woche eine Kopie aller Einträge und Fotos. Noch nicht eingerichtet.'
+        el.textContent = st === 'off' ? 'Alle zwei Wochen eine Kopie in Google Drive und per Mail. Noch nicht eingerichtet.'
             : st === 'waiting' ? 'Skript kopiert, Google hat sich noch nicht gemeldet.'
             : st === 'late' ? (autoBackup.last_success_at ? `Läuft nicht mehr. Letztes Backup: ${day(autoBackup.last_success_at)}.` : 'Es kam noch kein Backup an. Bitte neu einrichten.')
             : `Zuletzt am ${day(autoBackup.last_success_at)}: ${autoBackup.entries} Einträge, ${autoBackup.photos} Fotos.`;
@@ -4086,7 +4088,8 @@
     async function copyDriveScript() {
         const make = db.rpc('create_backup_token').then(({ data, error }) => {
             if (error || !data) throw error || new Error('leer');
-            return DRIVE_SCRIPT.replace('__URL__', SUPABASE_URL + '/functions/v1/backup-export').replace('__TOKEN__', data);
+            return DRIVE_SCRIPT.replace('__URL__', SUPABASE_URL + '/functions/v1/backup-export').replace('__TOKEN__', data)
+                .replace('__EMAIL__', () => autoBackupMail());
         });
         try {
             // Safari erlaubt Kopieren nur direkt beim Tippen, deshalb das Versprechen auf den Text übergeben
@@ -4099,7 +4102,10 @@
         }
         loadAutoBackup().catch(() => {});
     }
-    $('autoBackupBtn').addEventListener('click', () => $('autoBackupModal').classList.remove('hidden'));
+    $('autoBackupBtn').addEventListener('click', () => {
+        $('autoBackupMail').textContent = autoBackupMail() || 'deine Adresse';
+        $('autoBackupModal').classList.remove('hidden');
+    });
     $('autoBackupClose').addEventListener('click', () => $('autoBackupModal').classList.add('hidden'));
     $('autoBackupCopy').addEventListener('click', () => {
         if (autoBackupState() === 'ok' && !confirm('Das laufende Backup wird damit ungültig, bis du das neue Skript bei Google einfügst. Trotzdem?')) return;

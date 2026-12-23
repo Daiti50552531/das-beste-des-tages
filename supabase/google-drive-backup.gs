@@ -1,18 +1,20 @@
-// Das Beste des Tages: automatisches Backup nach Google Drive
+// Das Beste des Tages: automatisches Backup nach Google Drive und per Mail
 //
 // Einrichten: oben "einrichten" auswählen und auf "Ausführen" tippen. Danach läuft
-// das Backup jeden Sonntag früh von selbst. Es wird nie etwas gelöscht oder überschrieben.
+// das Backup alle zwei Wochen am Sonntag früh von selbst: Daten, Excel und Fotos in
+// Google Drive, die Excel-Datei zusätzlich per Mail. Es wird nie etwas gelöscht.
 // Der Schlüssel unten öffnet dein Tagebuch: dieses Skript bitte mit niemandem teilen.
 
 const ADRESSE = '__URL__';
 const SCHLUESSEL = '__TOKEN__';
+const MAIL_AN = '__EMAIL__';
 const ORDNER = 'Das Beste des Tages Backup';
 
 function einrichten() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'backup')
     .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('backup').timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(5).create();
+  ScriptApp.newTrigger('backup').timeBased().everyWeeks(2).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(5).create();
   backup();
 }
 
@@ -26,7 +28,8 @@ function backup() {
   const roh = abrufen_({ action: 'data' }).getContentText('UTF-8');
   const daten = JSON.parse(roh);
   ordner.createFile('Tagebuch_' + datum + '.json', roh, 'application/json');
-  ordner.createFile(abrufen_({ action: 'xlsx' }).getBlob().setName('Tagebuch_' + datum + '.xlsx'));
+  const excel = abrufen_({ action: 'xlsx' }).getBlob().setName('Tagebuch_' + datum + '.xlsx');
+  ordner.createFile(excel);
 
   // 2. Nur Fotos holen, die noch nicht in Drive liegen
   const vorhanden = {};
@@ -43,6 +46,19 @@ function backup() {
   // 3. Erst wenn alles in Drive liegt, der App Bescheid geben
   const anzahl = daten.entries.length + daten.shared_entries.length;
   abrufen_({ action: 'done', entries: anzahl, photos: daten.photos.length });
+
+  // 4. Excel-Datei als zweite, unabhängige Kopie per Mail
+  if (MAIL_AN) {
+    MailApp.sendEmail({
+      to: MAIL_AN, name: 'Das Beste des Tages',
+      subject: 'Backup vom ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy'),
+      body: 'Im Anhang liegt dein Tagebuch als Excel-Datei.\n\n'
+        + daten.entries.length + ' Einträge im Tagebuch\n' + daten.shared_entries.length + ' Einträge bei "Wir zwei"\n\n'
+        + 'Die Fotos liegen in Google Drive im Ordner "' + ORDNER + '":\n' + ordner.getUrl()
+        + '\n\nDie nächste Sicherung kommt in zwei Wochen.',
+      attachments: [excel]
+    });
+  }
   console.log('Fertig: ' + anzahl + ' Einträge und ' + daten.photos.length + ' Fotos gesichert.');
 }
 
