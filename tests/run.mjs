@@ -14,6 +14,12 @@ for (let i = 0; i < PRIVATE_COUNT; i++) {
     lotta: i % 2 ? 'Lotta ' + i : null, thea: null, mood: ['happy', 'neutral', 'sad'][i % 3],
     photo_path: [5, 40, 1100].includes(i) ? `u1/foto-${i}.jpg` : null });
 }
+// Weiter zurück nur einzelne Tage: vor 5 Jahren exakt heute, vor 6 Jahren nur am Tag daneben
+const day5 = isoYearsAgo(5), d6 = new Date(isoYearsAgo(6) + 'T12:00:00'); d6.setDate(d6.getDate() + 1);
+const near6 = `${d6.getFullYear()}-${String(d6.getMonth() + 1).padStart(2, '0')}-${String(d6.getDate()).padStart(2, '0')}`;
+entries.push({ id: 'alt5', user_id: 'u1', entry_date: day5, best_of_day: 'Genau heute vor fünf Jahren', lotta: 'Lotta krabbelt', thea: null, mood: 'happy', photo_path: null });
+entries.push({ id: 'alt6', user_id: 'u1', entry_date: near6, best_of_day: 'Nur knapp daneben', lotta: null, thea: null, mood: 'happy', photo_path: null });
+const ALL_COUNT = PRIVATE_COUNT + 2;
 entries.push({ id: 'x1', user_id: 'u3', entry_date: iso(0), best_of_day: 'FREMD privat', lotta: null, thea: null, mood: 'happy', photo_path: null });
 
 const DB = {
@@ -72,23 +78,31 @@ async function download(page, action, name) {
 {
   const s = await open('u1'); const { page } = s;
   await settle(page, 600);
-  await check('Alle 1240 Einträge geladen, obwohl der Server höchstens 1000 pro Abruf liefert', async () =>
-    (await ev(page, () => allEntriesCache.length)) === PRIVATE_COUNT);
+  await check('Alle 1242 Einträge geladen, obwohl der Server höchstens 1000 pro Abruf liefert', async () =>
+    (await ev(page, () => allEntriesCache.length)) === ALL_COUNT);
   await check('Der älteste Eintrag ist dabei', async () =>
-    await ev(page, (d) => allEntriesCache.some(e => e.entry_date === d), iso(-(PRIVATE_COUNT - 1))));
+    await ev(page, (d) => allEntriesCache.some(e => e.entry_date === d), near6));
   await check('Fremde private Einträge sind nicht dabei', async () => !(await ev(page, () => allEntriesCache.some(e => e.user_id !== 'u1'))));
   await check('Reiter: Wir zwei zuerst, „Tagebuch“ statt „Heute“, David startet im Tagebuch', async () =>
     (await page.locator('.tabbar .tab-btn').first().getAttribute('id')) === 'tabbtn-wir' &&
     (await txt(page, '#tabbtn-heute')).trim() === 'Tagebuch' && await vis(page, '#tab-heute'));
-  await check('„An diesem Tag“ zeigt jedes frühere Jahr: vor 1, 2 und 3 Jahren', async () => {
+  await check('„An diesem Tag“: zuerst die neuesten drei Jahre, Rest hinter einem Knopf', async () =>
+    (await page.locator('.otd-row').count()) === 3 && (await txt(page, '.otd-year')) === String(new Date().getFullYear() - 1) &&
+    (await txt(page, '#onThisDayMore')) === 'Alle 4 Jahre anzeigen');
+  await page.click('#onThisDayMore'); await settle(page, 150);
+  await check('Alle Jahre: vor 5 Jahren exakt heute ist dabei, der Tag daneben nicht', async () => {
     const t = await txt(page, '#onThisDayContent');
-    return t.includes('Vor 1 Jahr') && t.includes('Vor 2 Jahren') && t.includes('Vor 3 Jahren');
+    return (await page.locator('.otd-row').count()) === 4 && t.includes('Vor 5 Jahren') && !t.includes('Vor 4 Jahren') && !t.includes('knapp daneben');
   });
+  await page.locator('.otd-row').last().click(); await settle(page, 450);
+  await check('Tipp öffnet den ganzen Eintrag mit Lotta', async () =>
+    (await page.locator('#detailSheet.open').count()) === 1 && (await txt(page, '#detailBody')).includes('Lotta krabbelt'));
+  await page.click('#detailCloseBtn'); await settle(page, 400);
   await check('Datumskacheln im Tagebuch zeigen heute', async () =>
     (await page.locator('#editorTiles .wir-tile').allInnerTexts())[1] === String(new Date().getDate()));
 
   await page.click('#tabbtn-statistik'); await settle(page, 400);
-  await check('Statistik zählt alle Einträge', async () => (await txt(page, '#statTotal')).trim() === String(PRIVATE_COUNT));
+  await check('Statistik zählt alle Einträge', async () => (await txt(page, '#statTotal')).trim() === String(ALL_COUNT));
   await page.click('#tabbtn-verlauf'); await settle(page, 400);
   await check('Verlauf: Monatsüberschrift und Tageskachel', async () =>
     (await page.locator('.month-head').count()) >= 1 && (await page.locator('.entry-card .entry-day-num').count()) >= 10);
@@ -102,11 +116,11 @@ async function download(page, action, name) {
   await page.click('#exportTriggerBtn'); await settle(page);
   const x = await download(page, () => page.click('#exportXlsxBtn'), 'journal.xlsx');
   const rows = XLSX.utils.sheet_to_json(XLSX.readFile(x.file).Sheets['Journal']);
-  await check('Excel-Backup enthält alle 1240 Einträge', () => rows.length === PRIVATE_COUNT);
+  await check('Excel-Backup enthält alle 1242 Einträge', () => rows.length === ALL_COUNT);
   await check('Excel-Backup nennt die Foto-Datei zum Eintrag', () =>
     rows.filter(r => r.photo).length === 3 && rows.find(r => r.entry_date === iso(-5)).photo === iso(-5) + '.jpg');
   await settle(page, 300);
-  await check('Meldung nennt die Zahl der gesicherten Einträge', async () => (await toast(page)).includes('1240 Einträge'));
+  await check('Meldung nennt die Zahl der gesicherten Einträge', async () => (await toast(page)).includes('1242 Einträge'));
 
   await page.click('#exportTriggerBtn'); await settle(page);
   const z = await download(page, () => page.click('#exportPhotosBtn'), 'fotos.zip');
@@ -166,9 +180,9 @@ async function download(page, action, name) {
   await check('?tab=wir (Tipp auf eine Benachrichtigung) öffnet Wir zwei', async () => await vis(page, '#tab-wir'));
   await check('Schalter „Ich | Hanna“, eigener Eintrag von heute', async () =>
     (await txt(page, '#wirPartnerBtn')) === 'Hanna' && (await txt(page, '#wirCard')).includes('Kaffee auf dem Balkon'));
-  await check('Heute vor 1 und 2 Jahren als Knöpfe', async () => {
+  await check('Heute vor 1 und 2 Jahren als Knöpfe in einer Zeile', async () => {
     const t = await page.locator('#wirMemories .wir-memory').allInnerTexts();
-    return t.length === 2 && t[0].includes('Heute vor 1 Jahr') && t[1].includes('Heute vor 2 Jahren');
+    return t.join() === '1 Jahr,2 Jahren' && (await txt(page, '#wirMemories')).startsWith('Heute vor');
   });
   await page.locator('#wirMemories .wir-memory').first().click(); await settle(page);
   await check('Tipp springt zum Tag vor einem Jahr', async () =>
@@ -231,7 +245,7 @@ async function download(page, action, name) {
   await page.click('#wirSaveBtn'); await settle(page, 400);
   await check('Bearbeiten ändert den Text, ohne Hanna erneut zu benachrichtigen', async () =>
     (await txt(page, '#wirCard')).includes('verbessert') && (await ev(page, () => window.__invokes.filter(c => c.body.type === 'wrote').length)) === 1);
-  await check('Das private Tagebuch bleibt unberührt', async () => (await ev(page, () => window.__db.entries.filter(e => e.user_id === 'u1').length)) === PRIVATE_COUNT);
+  await check('Das private Tagebuch bleibt unberührt', async () => (await ev(page, () => window.__db.entries.filter(e => e.user_id === 'u1').length)) === ALL_COUNT);
   await page.click('#wirCard .wir-edit'); await settle(page, 400);
   await page.fill('#wirText', ''); await page.click('#wirSaveBtn'); await settle(page, 400);
   await check('Leeren löscht den Eintrag', async () => !(await ev(page, (d) => window.__db.shared_entries.some(r => r.user_id === 'u1' && r.entry_date === d), iso(-3))));
@@ -257,6 +271,35 @@ async function download(page, action, name) {
   await page.locator('.wir-bubble.is-partner:not(.is-missing)').first().click(); await settle(page, 450);
   await check('Tipp auf einen Eintrag springt zu Tag und Person', async () =>
     !(await vis(page, '#wirHistory')) && (await page.getAttribute('#wirPartnerBtn', 'aria-pressed')) === 'true' && (await txt(page, '#wirCard')).includes('Kinder'));
+
+  // Jahresrückblick
+  await ev(page, () => { window.print = () => { window.__printed = document.getElementById('printRoot').innerText; }; });
+  await page.click('#wirHistoryBtn'); await settle(page, 450);
+  await check('Verlauf führt zum Jahresrückblick', async () => /^Euer Jahr \d{4}$/.test((await txt(page, '#wirYearBtn')).trim()));
+  await page.click('#wirYearBtn'); await settle(page, 450);
+  const last = String(new Date().getFullYear() - 1);
+  await page.click(`#wirYearChips [data-year="${last}"]`); await settle(page, 150);
+  await check('Rückblick auf das letzte Jahr stimmt mit den Einträgen überein', async () => {
+    const exp = await ev(page, (y) => {
+      const r = window.__db.shared_entries.filter(e => e.entry_date.startsWith(y) && e.user_id !== 'u3');
+      const mine = new Set(r.filter(e => e.user_id === 'u1').map(e => e.entry_date));
+      return { n: r.length, mine: mine.size, both: r.filter(e => e.user_id === 'u2' && mine.has(e.entry_date)).length };
+    }, last);
+    const st = await page.locator('.wir-year-stat b').allInnerTexts();
+    return exp.n >= 2 && exp.both >= 1 && (await txt(page, '.wir-year-num')) === String(exp.n) && st[0] === String(exp.mine) && st[1] === String(exp.n - exp.mine) && st[2] === String(exp.both);
+  });
+  await page.click('#wirYearPdf'); await settle(page, 600);
+  await check('PDF enthält beide Einträge des Jahres und nichts Fremdes', async () => {
+    const t = await ev(page, () => document.getElementById('printRoot').textContent);
+    return (await ev(page, () => window.__printed !== undefined)) && t.includes('erster Schnee') && t.includes('Plätzchen gebacken') && !t.includes('Laternenumzug') && !t.includes('FREMD');
+  });
+  await page.emulateMedia({ media: 'print' });
+  await check('PDF hat weißen Hintergrund und läuft über mehrere Seiten', async () => await ev(page, () =>
+    getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle(document.body, '::before').display === 'none' &&
+    getComputedStyle(document.documentElement).overflowY === 'visible'));
+  await page.emulateMedia({ media: null });
+  await page.locator('#wirYearPicks .wir-bubble').first().click(); await settle(page, 450);
+  await check('Tipp auf einen Moment springt zu dem Tag', async () => !(await vis(page, '#wirYear')) && (await txt(page, '#wirTodayBtn')) === 'Zu heute');
 
   // Backup
   await page.click('#tabbtn-mehr'); await settle(page);

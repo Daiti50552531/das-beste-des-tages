@@ -1113,6 +1113,13 @@
       .print-entry { page-break-inside: avoid; margin-bottom: 26px; padding-bottom: 18px; border-bottom: 1px solid #ddd; }
       .print-entry h2 { font-size: 15px; margin: 0 0 8px; color: #333; }
       .print-entry p { font-size: 13.5px; line-height: 1.6; margin: 0 0 8px; white-space: pre-wrap; }
+      html { overflow: visible !important; }
+      /* Kein App-Hintergrund auf dem Papier, auch nicht als Rest einer Überblendung */
+      body { transition: none !important; }
+      body::before { display: none !important; }
+      .print-wir { font-family: 'Schibsted Grotesk', -apple-system, "Helvetica Neue", Arial, sans-serif; }
+      .print-wir .print-who { font-size: 12px; font-weight: 700; color: #9C2511; margin: 10px 0 2px; }
+      .print-wir .print-who.is-partner { color: #7A4C00; }
       .print-entry .pl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #777; margin: 10px 0 2px; }
     }
 
@@ -1493,15 +1500,74 @@
     .wir-liked .icon { width: 14px; height: 14px; }
     .wir-bubble-heart { display: inline-flex; vertical-align: -2px; margin-left: 4px; color: var(--wir-accent); }
     .wir-bubble-heart .icon { width: 12px; height: 12px; }
-    .wir-memories { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 14px; }
+    /* Eine Zeile, bei vielen Jahren seitlich scrollbar */
+    .wir-memories {
+        display: flex; align-items: center; gap: 8px; margin: 14px -20px 0; padding: 0 20px 6px;
+        overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .wir-memories::-webkit-scrollbar { display: none; }
+    .wir-memories-label { flex-shrink: 0; font-size: 15px; font-weight: 600; margin-left: auto; }
+    .wir-memories > :last-child { margin-right: auto; }
     .wir-memory {
-        height: 40px; padding: 0 16px; border-radius: 20px; border: none;
+        height: 44px; padding: 0 16px; border-radius: 22px; border: none; flex-shrink: 0;
         background: var(--wir-pill); color: var(--wir-text);
         font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
         display: inline-flex; align-items: center; gap: 8px;
         box-shadow: 0 2px 8px var(--wir-shadow);
     }
-    .wir-memory .icon { width: 16px; height: 16px; }
+    /* An diesem Tag: Jahr als Kalenderkachel, Tipp öffnet den Eintrag */
+    .otd-row {
+        display: flex; gap: 14px; width: 100%; padding: 14px 0; border: none; border-top: 1px solid var(--border);
+        background: transparent; color: var(--text-main); font-family: var(--font-stack); text-align: left; cursor: pointer;
+    }
+    .otd-year {
+        width: 66px; height: 54px; flex-shrink: 0; border-radius: 14px;
+        background: linear-gradient(var(--wir-tile-top) 0 49%, var(--wir-tile-line) 49% 51%, var(--wir-tile-bottom) 51% 100%);
+        box-shadow: 0 3px 8px var(--wir-shadow);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 21px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+    }
+    .otd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .otd-when, .otd-meta { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+    .otd-text {
+        font-size: 16px; line-height: 1.45; overflow-wrap: anywhere;
+        display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .otd-more {
+        width: 100%; min-height: 44px; margin-top: 6px; border: none; border-radius: 14px;
+        background: var(--bg-button-secondary); color: var(--text-main);
+        font-family: var(--font-stack); font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Jahresrückblick "Wir zwei" */
+    .wir-year-open {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 48px; border: none; border-radius: 16px;
+        background: var(--wir-pill); color: var(--wir-text);
+        font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .wir-year-open .icon { color: var(--wir-accent); }
+    #wirYear { background: var(--wir-list); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #wirYear .wir-sheet-inner { height: auto; min-height: 100%; padding: calc(14px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); gap: 14px; }
+    #wirYear .wir-chips { flex-wrap: wrap; }
+    .wir-year-hero { border-radius: 28px; padding: 30px 20px; text-align: center; background: var(--wir-me-bg); }
+    .wir-year-num { font-size: 76px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
+    .wir-year-num + div { font-size: 19px; font-weight: 700; margin-top: 6px; }
+    .wir-year-range { font-size: 15px; font-weight: 500; margin-top: 4px; }
+    .wir-year-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .wir-year-stat { border-radius: 20px; padding: 16px; background: var(--wir-pill); }
+    .wir-year-stat.is-me { background: var(--wir-me-soft); }
+    .wir-year-stat.is-partner { background: var(--wir-partner-soft); }
+    .wir-year-stat b { display: block; font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+    .wir-year-stat span { font-size: 14px; font-weight: 600; }
+    .wir-year-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+    .wir-year-h h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.015em; }
+    .wir-year-h button {
+        min-height: 44px; padding: 0 4px; border: none; background: transparent; color: var(--wir-accent);
+        font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .dark-mode .wir-year-h button { color: var(--wir-me-label); }
+    .wir-year-pick { display: flex; flex-direction: column; gap: 10px; }
     .hour-select {
         flex-shrink: 0; height: 40px; padding: 0 12px; border: none; border-radius: 12px;
         background: var(--bg-input); color: var(--text-main);
@@ -2150,8 +2216,26 @@
           <button type="button" data-who="me" aria-pressed="false">Ich</button>
           <button type="button" data-who="partner" aria-pressed="false" id="wirChipPartner"></button>
         </div>
+        <button type="button" id="wirYearBtn" class="wir-year-open hidden"></button>
       </div>
       <div id="wirHistList" class="wir-hist-list"></div>
+    </div>
+  </div>
+
+  <div id="wirYear" class="wir-sheet" role="dialog" aria-modal="true" aria-labelledby="wirYearTitle">
+    <div class="wir-sheet-inner">
+      <div class="wir-hist-title">
+        <button type="button" id="wirYearBack" class="wir-back" aria-label="Zurück">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+        </button>
+        <h2 id="wirYearTitle"></h2>
+      </div>
+      <div id="wirYearChips" class="wir-chips hidden" role="group" aria-label="Jahr wählen"></div>
+      <div class="wir-year-hero" id="wirYearHero"></div>
+      <div class="wir-year-grid" id="wirYearStats"></div>
+      <div class="wir-year-h"><h3>Ein Moment pro Monat</h3><button type="button" id="wirYearShuffle">Neu mischen</button></div>
+      <div class="wir-year-pick" id="wirYearPicks"></div>
+      <button type="button" id="wirYearPdf" class="btn-primary">Alle Einträge als PDF</button>
     </div>
   </div>
 
@@ -4174,6 +4258,13 @@
     });
 
     // --- ON THIS DAY (Vor X Jahren) ---
+    const ON_THIS_DAY_FIRST = 3;
+    let onThisDayAll = false;
+    $('onThisDayContent').addEventListener('click', (e) => {
+        if (e.target.closest('#onThisDayMore')) { onThisDayAll = true; renderOnThisDay(); return; }
+        const row = e.target.closest('.otd-row');
+        if (row) openDetail(row.dataset.id);
+    });
     function renderOnThisDay() {
         const card = $('onThisDayCard');
         const content = $('onThisDayContent');
@@ -4189,14 +4280,26 @@
 
         if (!matches.length) { card.classList.add('hidden'); return; }
 
-        content.innerHTML = matches.map(e => {
-            const years = today.getFullYear() - Number(e.entry_date.split('-')[0]);
+        // Nur exakt derselbe Kalendertag, Jahre ohne Eintrag fehlen. Die neuesten drei direkt, der Rest auf Wunsch
+        const shown = onThisDayAll ? matches : matches.slice(0, ON_THIS_DAY_FIRST);
+        content.innerHTML = shown.map(e => {
+            const y = Number(e.entry_date.slice(0, 4));
+            const years = today.getFullYear() - y;
             const text = e.best_of_day || e.lotta || e.thea || '';
-            return `<div style="padding:10px 0; border-top:1px solid var(--border);">
-                <div style="font-size:12px; color:var(--text-secondary); font-weight:600; margin-bottom:4px;">Vor ${years} ${years === 1 ? 'Jahr' : 'Jahren'} ${MOOD_FACE[e.mood] || ''}</div>
-                <div style="font-size:14px; color:var(--text-main);">${escapeHtml(text)}</div>
-            </div>`;
-        }).join('');
+            const meta = [];
+            if (e.best_of_day && e.lotta) meta.push(escapeHtml(settings.field1Label));
+            if (e.best_of_day && e.thea) meta.push(escapeHtml(settings.field2Label));
+            if (e.photo_path) meta.push('Foto');
+            return `<button type="button" class="otd-row" data-id="${escapeHtml(String(e.id))}">
+                <span class="otd-year" aria-hidden="true">${y}</span>
+                <span class="otd-main">
+                    <span class="otd-when">Vor ${years} ${years === 1 ? 'Jahr' : 'Jahren'} ${MOOD_FACE[e.mood] || ''}</span>
+                    <span class="otd-text">${escapeHtml(text)}</span>
+                    ${meta.length ? `<span class="otd-meta">${meta.join(' · ')}</span>` : ''}
+                </span>
+            </button>`;
+        }).join('') + (matches.length > shown.length
+            ? `<button type="button" class="otd-more" id="onThisDayMore">Alle ${matches.length} Jahre anzeigen</button>` : '');
         card.classList.remove('hidden');
     }
 
@@ -4893,6 +4996,7 @@
         wir.loadedAt = 0;
         closeWirSheet($('wirWrite'));
         closeWirSheet($('wirHistory'));
+        closeWirSheet($('wirYear'));
         document.body.classList.remove('shared-only', 'wir-partner', 'wir-pending');
         $('wirWelcome').classList.add('hidden');
         switchTab('heute');
@@ -5006,9 +5110,10 @@
         const year = Number(today.slice(0, 4));
         const dates = [...new Set([...wir.entries.values()].map(r => r.entry_date))]
             .filter(d => d.slice(4) === md && d < today).sort().reverse();
-        box.innerHTML = dates.map(d => {
+        box.innerHTML = '<span class="wir-memories-label">Heute vor</span>' + dates.map(d => {
             const n = year - Number(d.slice(0, 4));
-            return `<button type="button" class="wir-memory" data-wir-date="${d}">${ic('calendar')} ${n === 1 ? 'Heute vor 1 Jahr' : `Heute vor ${n} Jahren`}</button>`;
+            const label = n === 1 ? '1 Jahr' : `${n} Jahren`;
+            return `<button type="button" class="wir-memory" data-wir-date="${d}" aria-label="Heute vor ${label}">${label}</button>`;
         }).join('');
         box.classList.toggle('hidden', !dates.length);
     }
@@ -5137,6 +5242,7 @@
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if ($('wirWrite').classList.contains('open')) wirWriteBack();
+        else if ($('wirYear').classList.contains('open')) closeWirSheet($('wirYear'));
         else closeWirSheet($('wirHistory'));
     });
 
@@ -5278,6 +5384,10 @@
         $('wirChips').classList.toggle('hidden', !wir.partner);
         $('wirChips').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.who === wir.filter)));
 
+        const years = wirYears();
+        $('wirYearBtn').classList.toggle('hidden', !years.length);
+        if (years.length) $('wirYearBtn').innerHTML = `${ic('heart')} ${wirYearTitle(wirDefaultYear())}`;
+
         const q = $('wirSearch').value.trim().toLowerCase();
         const people = wir.filter === 'both' ? ['me', 'partner'] : [wir.filter];
         const active = people.filter(w => wirUid(w));
@@ -5305,6 +5415,112 @@
             return `<section class="wir-day"><h3>${wirDayLabel(date)}</h3>${bubbles}</section>`;
         }).join('');
     }
+
+    // --- JAHRESRÜCKBLICK "WIR ZWEI" ---
+    let wirYearShown = null;
+    function wirYears() {
+        return [...new Set([...wir.entries.values()].map(r => r.entry_date.slice(0, 4)))].sort().reverse();
+    }
+    function wirYearTitle(y) { return wir.partner ? `Euer Jahr ${y}` : `Dein Jahr ${y}`; }
+    // Im Januar ist noch das alte Jahr spannend, danach das laufende
+    function wirDefaultYear() {
+        const years = wirYears();
+        const last = String(new Date().getFullYear() - 1);
+        return new Date().getMonth() === 0 && years.includes(last) ? last : years[0];
+    }
+    function wirYearRows(y) {
+        return [...wir.entries.values()].filter(r => r.entry_date.startsWith(y + '-'))
+            .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || (a.user_id === currentUser.id ? -1 : 1));
+    }
+    function computeWirYear(y) {
+        const rows = wirYearRows(y);
+        const mine = rows.filter(r => r.user_id === currentUser.id);
+        const theirs = rows.filter(r => r.user_id !== currentUser.id);
+        const mineDays = new Set(mine.map(r => r.entry_date));
+        const both = theirs.map(r => r.entry_date).filter(d => mineDays.has(d)).sort();
+        let streak = 0, run = 0, prev = null;
+        both.forEach(d => { run = prev && shiftISO(prev, 1) === d ? run + 1 : 1; streak = Math.max(streak, run); prev = d; });
+        return {
+            rows, mine: mine.length, theirs: theirs.length, both: both.length, streak,
+            words: rows.reduce((n, r) => n + r.text.split(/\s+/).filter(Boolean).length, 0),
+            hearts: rows.filter(r => wir.likes.has(r.id)).length
+        };
+    }
+    function wirDayMonth(iso) { const d = isoToDate(iso); return `${d.getDate()}. ${MONTH_LONG[d.getMonth()]}`; }
+
+    function renderWirYear() {
+        const y = wirYearShown, w = computeWirYear(y), name = wir.partner?.name || '';
+        $('wirYearTitle').textContent = wirYearTitle(y);
+        const years = wirYears();
+        $('wirYearChips').classList.toggle('hidden', years.length < 2);
+        $('wirYearChips').innerHTML = years.map(v => `<button type="button" data-year="${v}" aria-pressed="${v === y}">${v}</button>`).join('');
+        const first = w.rows[0].entry_date, last = w.rows[w.rows.length - 1].entry_date;
+        $('wirYearHero').innerHTML = `<div class="wir-year-num">${w.rows.length}</div>
+            <div>${w.rows.length === 1 ? 'schöner Moment' : 'schöne Momente'}</div>
+            <div class="wir-year-range">${first === last ? wirDayMonth(first) : `${wirDayMonth(first)} bis ${wirDayMonth(last)}`}</div>`;
+        const stat = (value, label, cls = '') => `<div class="wir-year-stat ${cls}"><b>${value.toLocaleString('de-DE')}</b><span>${label}</span></div>`;
+        $('wirYearStats').innerHTML = (wir.partner
+            ? stat(w.mine, 'von dir', 'is-me') + stat(w.theirs, `von ${escapeHtml(name)}`, 'is-partner') +
+              stat(w.both, w.both === 1 ? 'Tag, an dem ihr beide geschrieben habt' : 'Tage, an denen ihr beide geschrieben habt') +
+              stat(w.streak, w.streak === 1 ? 'Tag am Stück zu zweit' : 'Tage am Stück zu zweit')
+            : '') + stat(w.words, 'Wörter') + (w.hearts ? stat(w.hearts, w.hearts === 1 ? 'Herz' : 'Herzen') : '');
+        renderWirYearPicks();
+    }
+    // Pro Monat ein zufälliger Eintrag, solche mit Herz haben Vorrang
+    function renderWirYearPicks() {
+        const months = new Map();
+        wirYearRows(wirYearShown).forEach(r => {
+            const m = r.entry_date.slice(5, 7);
+            if (!months.has(m)) months.set(m, []);
+            months.get(m).push(r);
+        });
+        $('wirYearPicks').innerHTML = [...months.values()].map(list => {
+            const loved = list.filter(r => wir.likes.has(r.id));
+            const pool = loved.length ? loved : list;
+            const r = pool[Math.floor(Math.random() * pool.length)];
+            const mine = r.user_id === currentUser.id;
+            return `<button type="button" class="wir-bubble${mine ? '' : ' is-partner'}" data-date="${r.entry_date}" data-who="${mine ? 'me' : 'partner'}">
+                <span class="wir-bubble-who">${wirDayMonth(r.entry_date)} · ${mine ? 'Ich' : escapeHtml(wir.partner?.name || '')}</span>
+                <span class="wir-bubble-text">${escapeHtml(r.text)}</span></button>`;
+        }).join('');
+    }
+    function exportWirYearPdf() {
+        const y = wirYearShown, w = computeWirYear(y);
+        const meName = settings.displayName || 'Ich', name = wir.partner?.name || '';
+        const days = [...new Set(w.rows.map(r => r.entry_date))];
+        $('printRoot').innerHTML = `<div class="print-wir"><div class="print-cover">
+                <h1>${wirYearTitle(y)}</h1>
+                <p>${escapeHtml(wir.partner ? `${meName} und ${name} · ` : '')}${w.rows.length} ${w.rows.length === 1 ? 'Eintrag' : 'Einträge'}</p>
+            </div>${days.map(d => `<div class="print-entry"><h2>${isoToDate(d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>${
+                w.rows.filter(r => r.entry_date === d).map(r => {
+                    const mine = r.user_id === currentUser.id;
+                    return `<div class="print-who${mine ? '' : ' is-partner'}">${escapeHtml(mine ? meName : name)}</div><p>${escapeHtml(r.text)}</p>`;
+                }).join('')}</div>`).join('')}</div>`;
+        showToast('Druckansicht wird geöffnet. Dort als PDF sichern oder drucken.');
+        setTimeout(() => window.print(), 400);
+    }
+    $('wirYearBtn').addEventListener('click', () => {
+        wirYearShown = wirDefaultYear();
+        renderWirYear();
+        openWirSheet($('wirYear'));
+        $('wirYear').scrollTop = 0;
+    });
+    $('wirYearBack').addEventListener('click', () => closeWirSheet($('wirYear')));
+    $('wirYearShuffle').addEventListener('click', renderWirYearPicks);
+    $('wirYearPdf').addEventListener('click', exportWirYearPdf);
+    $('wirYearChips').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-year]');
+        if (b) { wirYearShown = b.dataset.year; renderWirYear(); }
+    });
+    $('wirYearPicks').addEventListener('click', (e) => {
+        const b = e.target.closest('.wir-bubble');
+        if (!b) return;
+        wir.date = b.dataset.date;
+        wir.who = b.dataset.who;
+        closeWirSheet($('wirYear'));
+        closeWirSheet($('wirHistory'));
+        renderWir();
+    });
 
     // Beim Zurückkehren in die App neue Einträge holen und ggf. auf den neuen Tag springen
     let wirLastToday = localISODate();
