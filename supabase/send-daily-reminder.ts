@@ -115,5 +115,6 @@ Deno.serve(async (req) => {
       }
     }
   }
-  return json({ date, hour, sent, skipped, otherHour, failed, vapidMatchesApp, ...(dry ? { preview } : {}) });
+  const keyType = SUPABASE_ADMIN_KEY.startsWith("sb_secret_") ? "neu" : "alt";
+  return json({ date, hour, sent, skipped, otherHour, failed, vapidMatchesApp, keyType, ...(dry ? { preview } : {}) });
 });

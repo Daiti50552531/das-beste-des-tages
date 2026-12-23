@@ -359,7 +359,7 @@ async function download(page, action, name) {
 // ---------- Anmelden und Registrieren ----------
 {
   const s = await open(null); const { page } = s;
-  await check('Anmeldung: neuer Schlüsseltyp oder alter Schlüssel ist gesetzt', async () => /^(sb_publishable_|eyJ)/.test(await ev(page, () => window.__clientKey)));
+  await check('App nutzt den neuen öffentlichen Supabase-Schlüssel', async () => /^sb_publishable_/.test(await ev(page, () => window.__clientKey)));
   await page.fill('#authEmail', 'x@example.org'); await page.fill('#authPassword', 'falsch1');
   await ev(page, () => { window.__signinResult = { data: {}, error: { message: 'Invalid login credentials', code: 'invalid_credentials' } }; });
   await page.click('#loginBtn'); await settle(page, 300);
