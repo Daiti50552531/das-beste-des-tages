@@ -1584,6 +1584,21 @@
     .auto-backup-card a { color: var(--accent); font-weight: 700; }
     .dark-mode .auto-backup-card a { color: var(--wir-me-label); }
     .auto-backup-warn { color: var(--text-secondary); }
+    /* Schon geschrieben: vorhandener Eintrag über den Feldern */
+    .existing-entry { padding: 18px 20px; margin-bottom: 12px; background: var(--wir-me-soft); color: var(--wir-text); box-shadow: none; }
+    .existing-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .existing-head strong { font-size: 16px; font-weight: 800; }
+    .existing-head button, .version button {
+        min-height: 44px; padding: 0 4px; border: none; background: transparent; color: var(--wir-me-label);
+        font-family: var(--font-stack); font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .existing-body { max-height: 40vh; overflow-y: auto; }
+    .existing-text { font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .existing-label { font-size: 13px; font-weight: 700; margin: 10px 0 2px; }
+    .existing-entry p { font-size: 14px; line-height: 1.45; margin: 12px 0 0; }
+    .versions { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 8px; }
+    .versions summary { min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 700; color: var(--text-secondary); cursor: pointer; }
+    .version { padding: 4px 0 12px; }
     .hour-select {
         flex-shrink: 0; height: 40px; padding: 0 12px; border: none; border-radius: 12px;
         background: var(--bg-input); color: var(--text-main);
@@ -1919,6 +1934,7 @@
 
 
       <div class="section-title" id="editorSectionTitle">Neuer Eintrag</div>
+      <div id="existingEntry" class="card existing-entry hidden"></div>
       <div class="card" id="editorCard">
         
         <div class="input-group">
@@ -3063,6 +3079,7 @@
         const tiles = $('editorTiles');
         tiles.innerHTML = dateTilesHtml(iso);
         $('editorTodayBtn').classList.toggle('hidden', iso === localISODate());
+        refreshExistingNotice();
     }
     $('editorTodayBtn').addEventListener('click', () => {
         elements.fields.date.value = localISODate();
@@ -3095,7 +3112,7 @@
             best: elements.fields.best.value,
             lotta: elements.fields.lotta.value,
             thea: elements.fields.thea.value,
-            mood: selectedMood
+            mood: autoMood ? null : selectedMood
         };
         const isEmpty = !draft.best && !draft.lotta && !draft.thea && !draft.mood;
         if (isEmpty) { localStorage.removeItem(draftKey()); return; }
@@ -3117,6 +3134,7 @@
                 renderEditorDate();
             }
             if (draft.mood) {
+                autoMood = false;
                 selectedMood = draft.mood;
                 document.querySelectorAll('.mood-btn').forEach(b => b.classList.toggle('selected', b.dataset.mood === draft.mood));
             }
@@ -3381,6 +3399,7 @@
         document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('selected'));
         btn.classList.add('selected');
         selectedMood = btn.dataset.mood;
+        autoMood = false;
         saveDraft();
       });
     });
@@ -3395,8 +3414,65 @@
         $('removePhotoBtn').classList.add('hidden');
     }
 
+    // --- SCHON GESCHRIEBEN? ---
+    // Gibt es für den gewählten Tag bereits einen Eintrag, steht er über den Feldern und
+    // alles Neue wird angehängt. So kann ein zweiter Text am Abend den vom Morgen nicht ersetzen.
+    let editCarriedDraft = false;   // Bearbeiten mit übernommenem, gerade getipptem Text
+    let autoMood = false;           // Stimmung kam aus dem vorhandenen Eintrag, nicht vom Tippen
+    function joinTexts(before, added) {
+        if (!added) return before || null;
+        return before ? `${before}\n\n${added}` : added;
+    }
+    function existingForEditor() {
+        const iso = elements.fields.date.value || localISODate();
+        return currentEditingId ? null : allEntriesCache.find(e => e.entry_date === iso) || null;
+    }
+    function markMood(mood) {
+        selectedMood = mood;
+        document.querySelectorAll('.mood-btn').forEach(b => b.classList.toggle('selected', b.dataset.mood === mood));
+    }
+    function refreshExistingNotice() {
+        const box = $('existingEntry');
+        const entry = existingForEditor();
+        box.classList.toggle('hidden', !entry);
+        if (!elements.saveBtn.disabled) {
+            elements.saveBtn.innerHTML = `<span>${currentEditingId ? 'Update speichern' : entry ? 'Ergänzen' : 'Speichern'}</span>`;
+        }
+        if (currentEditingId) return;
+        $('editorSectionTitle').textContent = entry ? 'Eintrag ergänzen' : 'Neuer Eintrag';
+        if (entry && !selectedMood) { markMood(entry.mood); autoMood = true; }
+        else if (entry && autoMood) markMood(entry.mood);
+        else if (!entry && autoMood) { markMood(null); autoMood = false; }
+        if (!entry) { box.innerHTML = ''; return; }
+        const part = (label, text) => text
+            ? `${label ? `<div class="existing-label">${escapeHtml(label)}</div>` : ''}<div class="existing-text">${escapeHtml(text)}</div>` : '';
+        const isToday = entry.entry_date === localISODate();
+        box.innerHTML = `<div class="existing-head"><strong>${isToday ? 'Heute schon geschrieben' : 'An diesem Tag schon geschrieben'}</strong>
+                <button type="button" id="existingEditBtn">Bearbeiten</button></div>
+            <div class="existing-body">${part('', entry.best_of_day)}${part(settings.field1Label, entry.lotta)}${part(settings.field2Label, entry.thea)}${entry.photo_path ? '<div class="existing-label">Mit Foto</div>' : ''}</div>
+            <p>Was du unten schreibst, kommt dazu. Der Text hier bleibt erhalten.</p>`;
+    }
+    $('existingEntry').addEventListener('click', (e) => {
+        if (!e.target.closest('#existingEditBtn')) return;
+        const entry = existingForEditor();
+        if (!entry) return;
+        // Gerade Getipptes mitnehmen, nicht verwerfen
+        const typed = { best: elements.fields.best.value.trim(), lotta: elements.fields.lotta.value.trim(), thea: elements.fields.thea.value.trim() };
+        const photo = pendingPhotoFile;
+        if (photo) return showToast('Bitte zuerst das neue Foto ergänzen oder entfernen.', true, 5000);
+        startEdit(entry);
+        Object.entries(typed).forEach(([k, v]) => {
+            if (!v) return;
+            elements.fields[k].value = joinTexts(elements.fields[k].value, v);
+            autoResize(elements.fields[k]);
+            editCarriedDraft = true;
+        });
+    });
+
     function resetEditor() {
         currentEditingId = null;
+        editCarriedDraft = false;
+        autoMood = false;
         elements.saveBtn.innerHTML = "<span>Speichern</span>";
         elements.cancelEditBtn.classList.add('hidden');
         $('editorCard').classList.remove('editing');
@@ -3413,10 +3489,13 @@
         document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('selected'));
         ['best', 'lotta', 'thea'].forEach(id => { elements.fields[id].style.height = 'auto'; });
         resetPhotoUI();
+        refreshExistingNotice();
     }
 
     function startEdit(entry) {
         currentEditingId = entry.id;
+        editCarriedDraft = false;
+        autoMood = false;
         elements.saveBtn.innerHTML = "<span>Update speichern</span>";
         elements.cancelEditBtn.classList.remove('hidden');
         $('editorCard').classList.add('editing');
@@ -3495,6 +3574,7 @@
     
     elements.cancelEditBtn.addEventListener('click', () => {
         resetEditor();
+        restoreDraft();
         scrollToTop();
     });
 
@@ -3502,15 +3582,6 @@
     elements.saveBtn.addEventListener('click', async () => {
       if (!selectedMood) return showToast('Bitte wähle noch die Stimmung aus.', true);
       if (!currentUser) return showToast('Nicht eingeloggt.', true);
-
-      if (!currentEditingId) {
-          const duplicate = allEntriesCache.find(e => e.entry_date === elements.fields.date.value);
-          if (duplicate) {
-              currentEditingId = duplicate.id;
-              elements.saveBtn.innerHTML = "<span>Update speichern</span>";
-              showToast('Für dieses Datum gibt es schon einen Eintrag, er wird aktualisiert.');
-          }
-      }
 
       elements.saveBtn.disabled = true;
       elements.saveBtn.innerHTML = "<span>Wird gespeichert...</span>";
@@ -3525,9 +3596,32 @@
       };
 
       try {
+          // Gibt es den Tag schon? Immer frisch vom Server, damit auch ein Eintrag von
+          // einem anderen Gerät nicht übersehen wird. Dann wird ergänzt, nie ersetzt.
+          let base = null;
+          if (!currentEditingId) {
+              const { data, error: findErr } = await db.from('entries').select('*')
+                  .eq('user_id', currentUser.id).eq('entry_date', entryData.entry_date).maybeSingle();
+              if (findErr) throw findErr;
+              base = data;
+          }
+          if (base) {
+              const added = entryData.best_of_day || entryData.lotta || entryData.thea || pendingPhotoFile;
+              if (!added && base.mood === entryData.mood) {
+                  showToast('Für diesen Tag ist schon alles gespeichert. Schreib etwas dazu, um es zu ergänzen.');
+                  return;
+              }
+              if (pendingPhotoFile && base.photo_path &&
+                  !confirm('An diesem Tag gibt es schon ein Foto, pro Tag ist nur eins möglich. Soll das neue Foto das alte ersetzen?')) {
+                  showToast('Nichts gespeichert. Entferne das neue Foto, um nur den Text zu ergänzen.', false, 6000);
+                  return;
+              }
+              ['best_of_day', 'lotta', 'thea'].forEach(k => { entryData[k] = joinTexts(base[k], entryData[k]); });
+          }
+          const targetId = currentEditingId || base?.id || null;
           const oldPhotoPath = currentEditingId
               ? (allEntriesCache.find(e => e.id === currentEditingId)?.photo_path || null)
-              : null;
+              : (base?.photo_path || null);
           let photoPath = oldPhotoPath;
           if (removeExistingPhoto) photoPath = null;
           if (pendingPhotoFile) {
@@ -3539,8 +3633,8 @@
           }
           entryData.photo_path = photoPath;
 
-          const { error } = currentEditingId
-            ? await db.from('entries').update(entryData).eq('id', currentEditingId)
+          const { error } = targetId
+            ? await db.from('entries').update(entryData).eq('id', targetId)
             : await db.from('entries').insert(entryData);
 
           if (error) throw error;
@@ -3550,21 +3644,27 @@
               db.storage.from('entry-photos').remove([oldPhotoPath]).catch(() => {});
           }
 
-          const wasNewEntry = !currentEditingId;
-          showToast(currentEditingId ? 'Eintrag aktualisiert' : 'Gespeichert');
-          clearDraft();
+          const wasNewEntry = !targetId;
+          showToast(currentEditingId ? 'Eintrag aktualisiert' : base ? 'Zum Eintrag ergänzt' : 'Gespeichert');
+          // Ein angefangener Text für einen anderen Tag bleibt beim Bearbeiten erhalten
+          const wasEditing = !!currentEditingId;
+          if (!wasEditing || editCarriedDraft) clearDraft();
           resetEditor();
+          if (wasEditing) restoreDraft();
           await loadEntries();
           if (wasNewEntry) {
               const milestone = checkMilestones();
               confettiBurst(milestone);
           }
       } catch(err) {
-          if (err.code === '23505') showToast('Für dieses Datum gibt es schon einen Eintrag.', true);
+          if (err.code === '23505') {
+              showToast('Für dieses Datum gibt es schon einen Eintrag. Es wurde nichts überschrieben.', true, 6000);
+              loadEntries();
+          }
           else showToast('Fehler: ' + err.message, true);
       } finally {
           elements.saveBtn.disabled = false;
-          elements.saveBtn.innerHTML = "<span>Speichern</span>";
+          refreshExistingNotice();
       }
     });
 
@@ -3572,6 +3672,7 @@
     // Alles neu zeichnen, was von allEntriesCache abhängt
     function renderAll() {
       fuse = new Fuse(allEntriesCache, FUSE_OPTIONS);
+      refreshExistingNotice();
       updateStats();
       renderFilteredEntries();
       renderHeatmap();
@@ -4742,9 +4843,39 @@
         if (e.thea) blocks.push(`<div class="detail-block"><div class="entry-label">${escapeHtml(settings.field2Label)}</div><div class="detail-text" style="font-size:16px;">${richText(e.thea)}</div></div>`);
         $('detailBody').innerHTML = blocks.join('') || '<div style="color:var(--text-secondary);">Kein Text zu diesem Tag.</div>';
         loadEntryPhotos($('detailBody'));
+        loadEntryVersions(e).catch(() => {});
 
         $('detailSheet').classList.add('open');
         document.body.style.overflow = 'hidden';
+    }
+    // Frühere Fassungen, die im jetzigen Text nicht mehr vollständig enthalten sind
+    async function loadEntryVersions(entry) {
+        const { data, error } = await db.from('entry_versions').select('id, best_of_day, lotta, thea, replaced_at')
+            .eq('entry_id', entry.id).order('replaced_at', { ascending: false });
+        if (error || !data || detailEntryId !== entry.id) return;
+        const FIELDS = ['best_of_day', 'lotta', 'thea'];
+        const lost = data.filter(v => FIELDS.some(k => v[k] && !(entry[k] || '').includes(v[k])));
+        if (!lost.length) return;
+        const box = document.createElement('details');
+        box.className = 'versions';
+        box.innerHTML = `<summary>Frühere Fassungen (${lost.length})</summary>` + lost.map(v => `<div class="version">
+            <div class="existing-label">Ersetzt am ${new Date(v.replaced_at).toLocaleString('de-DE', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+            ${FIELDS.filter(k => v[k]).map(k => `<div class="existing-text">${k === 'best_of_day' ? '' : `<b>${escapeHtml(k === 'lotta' ? settings.field1Label : settings.field2Label)}:</b> `}${escapeHtml(v[k])}</div>`).join('')}
+            <button type="button" data-version="${v.id}">Fehlenden Text wieder anfügen</button></div>`).join('');
+        box.addEventListener('click', async (ev) => {
+            const btn = ev.target.closest('[data-version]');
+            if (!btn) return;
+            btn.disabled = true;
+            const v = lost.find(x => String(x.id) === btn.dataset.version);
+            const patch = {};
+            FIELDS.forEach(k => { if (v[k] && !(entry[k] || '').includes(v[k])) patch[k] = joinTexts(entry[k], v[k]); });
+            const { error: upErr } = await db.from('entries').update(patch).eq('id', entry.id);
+            if (upErr) { btn.disabled = false; return showToast('Das hat nicht geklappt. Bitte nochmal versuchen.', true); }
+            await loadEntries();
+            openDetail(entry.id);
+            showToast('Früherer Text wieder angefügt');
+        });
+        $('detailBody').appendChild(box);
     }
     function closeDetail() {
         $('detailSheet').classList.remove('open');
@@ -5430,6 +5561,22 @@
         }
         const btn = $('wirSaveBtn');
         btn.disabled = true;
+        // Kennt die App hier noch keinen Eintrag, auf dem Server liegt aber schon einer (anderes
+        // Gerät): beide Texte zeigen statt den vorhandenen zu ersetzen
+        if (!existing) {
+            const { data: other, error: findErr } = await db.from('shared_entries')
+                .select('id, user_id, entry_date, text, created_at, updated_at')
+                .eq('user_id', currentUser.id).eq('entry_date', date).maybeSingle();
+            if (!findErr && other) {
+                btn.disabled = false;
+                wir.entries.set(other.user_id + '|' + other.entry_date, other);
+                wirSaveCache();
+                wir.writeOrig = other.text;
+                $('wirText').value = joinTexts(other.text, text);
+                wirKeepDraft();
+                return showToast('Du hattest schon etwas geschrieben. Beide Texte stehen jetzt zusammen, bitte noch einmal speichern.', false, 8000);
+            }
+        }
         const { data, error } = await db.from('shared_entries')
             .upsert({ user_id: currentUser.id, entry_date: date, text }, { onConflict: 'user_id,entry_date' })
             .select('id, user_id, entry_date, text, created_at, updated_at')
@@ -5648,6 +5795,9 @@
         const today = localISODate();
         if (today !== wirLastToday) {
             if (wir.date === wirLastToday) wir.date = today;
+            // Tagebuch über Nacht offen: leerer Editor springt auf den neuen Tag
+            if (!currentEditingId && elements.fields.date.value === wirLastToday && !pendingPhotoFile &&
+                !elements.fields.best.value.trim() && !elements.fields.lotta.value.trim() && !elements.fields.thea.value.trim()) resetEditor();
             wirLastToday = today;
             renderWir();
         }

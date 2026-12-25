@@ -244,6 +244,40 @@ $$;
 revoke all on function public.create_backup_token(), public.backup_status(), public.revoke_backup_token() from public, anon;
 grant execute on function public.create_backup_token(), public.backup_status(), public.revoke_backup_token() to authenticated;
 
+-- 0h) Frühere Fassungen (angewendet am 25.12.2026): Wird ein Tagebuch-Eintrag geändert,
+-- bleibt die alte Fassung erhalten. Wird der Eintrag gelöscht, gehen sie mit.
+create table if not exists public.entry_versions (
+  id bigint generated always as identity primary key,
+  entry_id uuid not null references public.entries(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  best_of_day text,
+  lotta text,
+  thea text,
+  mood text,
+  replaced_at timestamptz not null default now()
+);
+create index if not exists idx_entry_versions_entry on public.entry_versions (entry_id);
+create index if not exists idx_entry_versions_user on public.entry_versions (user_id);
+alter table public.entry_versions enable row level security;
+-- Lesen nur eigene; geschrieben wird ausschließlich durch den Trigger
+create policy "Read own entry versions" on public.entry_versions
+  for select to authenticated using (user_id = (select auth.uid()));
+create or replace function public.keep_entry_version()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.entry_versions (entry_id, user_id, best_of_day, lotta, thea, mood)
+  values (old.id, old.user_id, old.best_of_day, old.lotta, old.thea, old.mood::text);
+  return null;
+end;
+$$;
+revoke all on function public.keep_entry_version() from public, anon, authenticated;
+create trigger tr_keep_entry_version
+  after update on public.entries for each row
+  when (old.best_of_day is distinct from new.best_of_day
+     or old.lotta is distinct from new.lotta
+     or old.thea is distinct from new.thea)
+  execute function public.keep_entry_version();
+
 -- 1) Foto-Anhänge: Spalte auf der entries-Tabelle
 alter table entries add column if not exists photo_path text;
 

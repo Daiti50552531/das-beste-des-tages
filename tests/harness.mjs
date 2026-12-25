@@ -107,6 +107,11 @@ function browserStub(db) {
         dbx[t].push({ entry_id: r.entry_id, user_id: uid(), created_at: new Date().toISOString() });
         return { data: null, error: null };
       }
+      if (t === 'entries') {
+        if (dbx[t].some(x => x.user_id === r.user_id && x.entry_date === r.entry_date)) return { data: null, error: { code: '23505', message: 'duplicate' } };
+        dbx[t].push({ id: newId('e'), created_at: new Date().toISOString(), ...r });
+        return { data: null, error: null };
+      }
       if (t === 'push_subscriptions') {
         const ex = dbx[t].find(x => x.endpoint === r.endpoint);
         if (ex) Object.assign(ex, r); else dbx[t].push({ id: newId('p'), ...r });
@@ -114,6 +119,13 @@ function browserStub(db) {
       }
       const row = { id: newId('i'), ...r }; dbx[t].push(row);
       return { data: one(row), error: null };
+    }
+    if (st.op === 'update' && t === 'entries') {   // wie der Trigger tr_keep_entry_version
+      visible(t, dbx[t]).filter(match).forEach(r => {
+        if (['best_of_day', 'lotta', 'thea'].some(k => k in st.payload && st.payload[k] !== r[k])) {
+          (dbx.entry_versions = dbx.entry_versions || []).push({ id: dbx.entry_versions.length + 1, entry_id: r.id, best_of_day: r.best_of_day, lotta: r.lotta, thea: r.thea, replaced_at: new Date().toISOString() });
+        }
+      });
     }
     if (st.op === 'update') { visible(t, dbx[t]).filter(match).forEach(r => Object.assign(r, st.payload)); return { data: null, error: null }; }
     if (st.op === 'delete') {

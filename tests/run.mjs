@@ -346,6 +346,70 @@ async function download(page, action, name) {
   await done(s, 'hanna-iphone');
 }
 
+// ---------- Morgens und abends schreiben: nichts wird überschrieben ----------
+{
+  const small = { ...DB, entries: [] };
+  const s = await open('u1', { db: small }); const { page } = s;
+  const row = (d) => ev(page, (x) => window.__db.entries.find(e => e.user_id === 'u1' && e.entry_date === x), d);
+  const save = async () => { await page.click('#saveBtn'); await settle(page, 450); };
+  await check('Neuer Tag: kein Hinweis, Knopf heißt „Speichern“', async () => !(await vis(page, '#existingEntry')) && (await txt(page, '#saveBtn')).trim() === 'Speichern');
+  await page.fill('#bestOfDay', 'Morgens: Frühstück im Bett'); await page.fill('#lotta', 'Lotta malt'); await page.click('.mood-btn[data-mood="happy"]');
+  await save();
+  await check('Danach steht der Morgen-Eintrag über den Feldern, Knopf heißt „Ergänzen“', async () =>
+    (await txt(page, '#existingEntry')).includes('Heute schon geschrieben') && (await txt(page, '#existingEntry')).includes('Frühstück im Bett') &&
+    (await txt(page, '#saveBtn')).trim() === 'Ergänzen' && (await page.inputValue('#bestOfDay')) === '');
+  await page.fill('#bestOfDay', 'Abends: Kino zu zweit'); await page.fill('#thea', 'Thea singt');
+  await save();
+  await check('Abends ergänzen: beide Texte da, Lotta unverändert, Thea dazu', async () => {
+    const e = await row(iso(0));
+    return e.best_of_day === 'Morgens: Frühstück im Bett\n\nAbends: Kino zu zweit' && e.lotta === 'Lotta malt' && e.thea === 'Thea singt' && e.mood === 'happy' &&
+      (await ev(page, () => window.__db.entries.length)) === 1;
+  });
+  await save();
+  await check('Ohne neuen Text passiert nichts', async () => (await toast(page)).includes('schon alles gespeichert') && (await row(iso(0))).best_of_day.endsWith('zu zweit'));
+
+  // Eintrag von einem anderen Gerät, den die App noch nicht kennt
+  await ev(page, (d) => { window.__db.entries.push({ id: 'fern', user_id: 'u1', entry_date: d, best_of_day: 'Vom Computer', lotta: null, thea: null, mood: 'neutral', photo_path: null });
+    const f = document.getElementById('entryDate'); f.value = d; f.dispatchEvent(new Event('change')); }, iso(-1));
+  await check('Anderer Tag: Hinweis verschwindet, übernommene Stimmung auch', async () => !(await vis(page, '#existingEntry')) && (await page.locator('.mood-btn.selected').count()) === 0);
+  await page.fill('#bestOfDay', 'Vom Handy'); await page.click('.mood-btn[data-mood="happy"]'); await save();
+  await check('Unbekannter Eintrag vom anderen Gerät wird ergänzt, nicht ersetzt', async () => (await row(iso(-1))).best_of_day === 'Vom Computer\n\nVom Handy');
+
+  // Bearbeiten aus dem Hinweis nimmt Getipptes mit; frühere Fassung bleibt abrufbar
+  await page.fill('#bestOfDay', 'Noch ein Gedanke'); await page.click('#existingEditBtn'); await settle(page);
+  await check('„Bearbeiten“ übernimmt den gerade getippten Text', async () => (await page.inputValue('#bestOfDay')).endsWith('Kino zu zweit\n\nNoch ein Gedanke') && !(await vis(page, '#existingEntry')));
+  await page.fill('#bestOfDay', 'Alles gelöscht'); await save();
+  await page.click('#tabbtn-verlauf'); await settle(page, 300);
+  await page.locator('.entry-card').first().click(); await settle(page, 450);
+  await check('Beim Bearbeiten gelöschter Text steht unter „Frühere Fassungen“', async () => {
+    await page.locator('.versions summary').click();
+    return (await txt(page, '.versions')).includes('Kino zu zweit');
+  });
+  await page.locator('.version button').first().click(); await settle(page, 500);
+  await check('Früherer Text lässt sich wieder anfügen', async () => { const t = (await row(iso(0))).best_of_day; return t.startsWith('Alles gelöscht') && t.includes('Frühstück im Bett') && t.includes('Kino zu zweit'); });
+  await page.click('#detailCloseBtn'); await settle(page, 400);
+
+  // Foto: das alte wird nie ohne Rückfrage ersetzt
+  await ev(page, (d) => { window.__db.entries.find(e => e.entry_date === d).photo_path = 'u1/alt.jpg'; }, iso(0));
+  await page.click('#tabbtn-heute');
+  await page.setInputFiles('#photoInput', { name: 'neu.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(ROOT, 'icon-192.png')) }); await settle(page, 400);
+  let asked = ''; page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+  await save();
+  await check('Zweites Foto am selben Tag: Rückfrage, bei „Abbrechen“ bleibt das alte', async () => asked.includes('schon ein Foto') && (await row(iso(0))).photo_path === 'u1/alt.jpg');
+  await done(s, 'ergaenzen');
+}
+{
+  const s = await open('u1', { query: '?tab=wir' }); const { page } = s;
+  await page.click('#wirPrevBtn'); await page.click('#wirPrevBtn'); await page.click('#wirPrevBtn'); await settle(page);
+  await ev(page, (d) => window.__db.shared_entries.push({ id: 'fern2', user_id: 'u1', entry_date: d, text: 'Schon vom Computer', created_at: '', updated_at: '' }), iso(-3));
+  await page.click('#wirCard .wir-write-btn'); await page.fill('#wirText', 'Vom Handy'); await page.click('#wirSaveBtn'); await settle(page, 400);
+  await check('Wir zwei: vorhandener Text vom anderen Gerät wird gezeigt statt ersetzt', async () =>
+    (await page.inputValue('#wirText')) === 'Schon vom Computer\n\nVom Handy' && (await ev(page, () => window.__db.shared_entries.find(e => e.id === 'fern2').text)) === 'Schon vom Computer');
+  await page.click('#wirSaveBtn'); await settle(page, 400);
+  await check('Wir zwei: nach erneutem Speichern stehen beide Texte da', async () => (await ev(page, () => window.__db.shared_entries.find(e => e.id === 'fern2').text)) === 'Schon vom Computer\n\nVom Handy');
+  await done(s, 'wir-ergaenzen');
+}
+
 // ---------- Automatisches Backup: Einrichtung und Status ----------
 {
   const s = await open('u1'); const { page } = s;
